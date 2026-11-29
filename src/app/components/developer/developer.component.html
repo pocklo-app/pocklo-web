@@ -43,26 +43,30 @@
 
       <ng-container *ngIf="mode === 'admin'">
         <form *ngIf="!admin; else adminSession" class="dev-section dev-form" (ngSubmit)="adminLogin()">
-          <h2>管理员登录</h2>
-          <label>管理员邮箱<input name="adminEmail" [(ngModel)]="adminEmail" type="email" autocomplete="username" required></label>
-          <label>验证方式
+          <h2>{{adminChallenge ? '二次验证' : adminEnrollment ? '设置管理密码' : '管理员登录'}}</h2>
+          <label *ngIf="!adminChallenge">管理员邮箱<input name="adminEmail" [(ngModel)]="adminEmail" type="email" autocomplete="username" required></label>
+          <label *ngIf="!adminChallenge">密码<input name="adminPassword" [(ngModel)]="adminPassword" type="password" [attr.autocomplete]="adminEnrollment ? 'new-password' : 'current-password'" [attr.minlength]="adminEnrollment ? 12 : null" maxlength="256" required></label>
+          <ng-container *ngIf="adminEnrollment">
+            <label>邮箱验证码<input name="adminEmailCode" [(ngModel)]="adminEmailCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required></label>
+            <button type="button" [disabled]="busy || !adminEmail.trim()" (click)="sendAdminCode()">发送邮箱验证码</button>
+          </ng-container>
+          <label *ngIf="adminChallenge || adminEnrollment">验证方式{{adminEnrollment ? '（已绑定验证器时必填）' : ''}}
             <select name="adminMethod" [(ngModel)]="adminMethod">
-              <option value="email">邮箱验证码</option>
               <option value="totp">MFA 动态口令</option>
               <option value="recovery">一次性恢复码</option>
             </select>
           </label>
-          <label>{{adminMethod === 'recovery' ? '恢复码' : '验证码'}}
-            <input name="adminCode" [(ngModel)]="adminCode" [attr.inputmode]="adminMethod === 'recovery' ? 'text' : 'numeric'" autocomplete="one-time-code" required>
+          <label *ngIf="adminChallenge || adminEnrollment">{{adminMethod === 'recovery' ? '恢复码' : '动态口令'}}
+            <input name="adminCode" [(ngModel)]="adminCode" [attr.inputmode]="adminMethod === 'recovery' ? 'text' : 'numeric'" autocomplete="one-time-code" [required]="!!adminChallenge">
           </label>
           <div class="public-actions">
-            <button type="submit" class="primary" [disabled]="busy">登录</button>
-            <button type="button" *ngIf="adminMethod === 'email'" [disabled]="busy || !adminEmail.trim()" (click)="sendAdminCode()">发送验证码</button>
+            <button type="submit" class="primary" [disabled]="busy">{{adminChallenge ? '验证并登录' : adminEnrollment ? '设置密码并登录' : '继续'}}</button>
+            <button type="button" [disabled]="busy" (click)="resetAdminLogin(!adminEnrollment && !adminChallenge)">{{adminEnrollment || adminChallenge ? '返回登录' : '首次设置管理密码'}}</button>
           </div>
         </form>
         <ng-template #adminSession>
           <div class="dev-section">
-            <div class="app-head"><h2>{{admin.email}}</h2><span>{{admin.mfa_enabled ? 'MFA 已启用' : '邮箱验证'}}</span></div>
+            <div class="app-head"><h2>{{admin.email}}</h2><span>{{admin.mfa_enabled ? 'MFA 已启用' : '密码登录'}}</span></div>
             <div class="public-actions">
               <button type="button" *ngIf="!admin.mfa_enabled && !mfa" [disabled]="busy" (click)="setupMfa()">启用 MFA</button>
               <button type="button" [disabled]="busy" (click)="adminLogout()">退出管理员</button>

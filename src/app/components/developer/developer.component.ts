@@ -70,7 +70,11 @@ export class DeveloperComponent implements OnInit {
   consent: Consent;
   admin: { email: string; mfa_enabled: boolean };
   adminEmail = '';
-  adminMethod = 'email';
+  adminMethod = 'totp';
+  adminPassword = '';
+  adminEmailCode = '';
+  adminChallenge = '';
+  adminEnrollment = false;
   adminCode = '';
   mfa: { secret: string; uri: string };
   mfaCode = '';
@@ -142,8 +146,15 @@ export class DeveloperComponent implements OnInit {
     this.admin = this.mfa = null;
     this.recoveryCodes = [];
     this.adminCode = this.mfaCode = '';
+    this.resetAdminLogin();
     this.editing = null;
     this.applications = [];
+  }
+
+  resetAdminLogin(enroll = false) {
+    this.adminEnrollment = enroll;
+    this.adminChallenge = this.adminPassword = this.adminEmailCode = this.adminCode = '';
+    this.adminMethod = 'totp';
   }
 
   private async loadAdminApps() {
@@ -153,18 +164,27 @@ export class DeveloperComponent implements OnInit {
   async sendAdminCode() {
     await this.run(async () => {
       await this.request('POST', 'admin/email-code/', { email: this.adminEmail });
-      this.message = '如果邮箱可使用验证码登录，邮件将发送到你的收件箱。';
+      this.message = '如果该账号尚未设置管理密码，请查看邮箱验证码。';
     });
   }
 
   async adminLogin() {
     await this.run(async () => {
-      const { admin, token } = await this.request('POST', 'admin/session/', {
-        email: this.adminEmail, method: this.adminMethod, code: this.adminCode,
-      });
+      const email = this.adminEmail;
+      const payload = this.adminChallenge
+        ? { email, method: this.adminMethod, code: this.adminCode, challenge: this.adminChallenge }
+        : this.adminEnrollment
+          ? { email, method: 'enroll', password: this.adminPassword, email_code: this.adminEmailCode, factor_method: this.adminMethod, code: this.adminCode }
+          : { email, method: 'password', password: this.adminPassword };
+      const { admin, token, mfa_required, challenge } = await this.request('POST', 'admin/session/', payload);
+      if (mfa_required) {
+        this.adminPassword = '';
+        this.adminChallenge = challenge;
+        return;
+      }
       sessionStorage.setItem(adminTokenKey, token);
       this.admin = admin;
-      this.adminCode = '';
+      this.resetAdminLogin();
       await this.loadAdminApps();
     });
   }
