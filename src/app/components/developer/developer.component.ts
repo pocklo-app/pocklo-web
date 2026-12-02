@@ -33,7 +33,7 @@ interface Consent {
 const adminTokenKey = 'pocklo.oauth.admin';
 const errors: Record<string, string> = {
   admin_reauthentication_required: '请重新登录管理员账号，再继续这项操作。',
-  invalid_admin_login: '邮箱或验证码不正确。已启用 MFA 的账号请使用动态口令或恢复码。',
+  invalid_admin_login: '登录信息有误，请核对当前步骤的信息后重试。',
   admin_mail_unavailable: '验证码邮件暂时无法发送，请稍后重试。',
   rate_limit_exceeded: '操作过于频繁，请稍后重试。',
   mfa_setup_expired: '设置已过期，请重新登录并开启 MFA。',
