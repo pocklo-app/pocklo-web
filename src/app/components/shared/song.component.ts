@@ -26,6 +26,7 @@ export interface Song {
 })
 export class SongPlayerComponent implements OnInit {
   @Input() token = '';
+  @ViewChild('lyricTrack') private lyricTrack?: ElementRef<HTMLElement>;
   song?: Song;
   url = '';
   cover = '';
@@ -35,6 +36,7 @@ export class SongPlayerComponent implements OnInit {
   playing = false;
   currentTime = 0;
   mediaDuration = 0;
+  activeCue = -1;
   async togglePlayback(audio: HTMLAudioElement) {
     if (audio.paused) {
       try { await audio.play(); } catch { this.error = '暂时无法播放，请重试。'; }
@@ -50,6 +52,21 @@ export class SongPlayerComponent implements OnInit {
       void this.load();
     } else audio.currentTime = time;
   }
+  syncPosition(time: number) {
+    this.currentTime = time;
+    const cues = this.song?.lyrics?.cues || [];
+    let start = 0, end = cues.length;
+    while (start < end) {
+      const midpoint = (start + end) >>> 1;
+      if (cues[midpoint].time_ms <= time * 1000) start = midpoint + 1;
+      else end = midpoint;
+    }
+    if (this.activeCue === start - 1) return;
+    this.activeCue = start - 1;
+    const track = this.lyricTrack?.nativeElement;
+    const line = track?.children.item(this.activeCue) as HTMLElement | null;
+    if (track && line) track.scrollTop = line.offsetTop - (track.clientHeight - line.offsetHeight) / 2;
+  }
   timeLabel(value: number) {
     const seconds = Math.max(0, Math.floor(value || 0));
     return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
@@ -59,7 +76,10 @@ export class SongPlayerComponent implements OnInit {
   private retries = 0;
   constructor(private api: BaseService) {}
   ngOnInit() { void this.load(); }
-  get lyricsText() { return this.song?.lyrics.cues.map(cue => cue.text).join('\n'); }
+  retryPlayback() {
+    this.retries = 0;
+    void this.load();
+  }
   async load() {
     if (this.loading) return;
     this.loading = true;
@@ -71,10 +91,10 @@ export class SongPlayerComponent implements OnInit {
       this.expires = Date.parse(media.expires_at);
       this.url = media.audio.url;
       this.cover = media.cover?.url || '';
-    } catch {
+    } catch (error) {
       this.url = '';
       this.cover = '';
-      this.error = '分享已失效或无法读取歌曲，请重试。';
+      this.error = error?.status === 404 ? '这首歌的分享链接已失效。' : '暂时无法读取歌曲，请重试。';
     } finally { this.loading = false; }
   }
   recover(audio: HTMLAudioElement) {

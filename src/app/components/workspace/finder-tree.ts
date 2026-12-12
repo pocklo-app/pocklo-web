@@ -15,8 +15,31 @@ export class FinderTree {
   readonly newUploads = new Set<string>();
   drag?: MoveSelection & { windowId: number };
   dropTarget?: { id: string; name: string; row: boolean; upload?: boolean; windowId: number };
-  clipboard?: MoveSelection & { showBar: boolean };
+  clipboard?: MoveSelection;
   editingStructure = false;
+  private pinnedByUser = new Map<number, Array<{id: string; name: string}>>();
+
+  pinned(userId: number): Array<{id: string; name: string}> {
+    if (!userId) return [];
+    if (!this.pinnedByUser.has(userId)) {
+      let folders = [];
+      try {
+        const stored = JSON.parse(localStorage.getItem('pocklo.pinned.' + userId) || '[]');
+        if (Array.isArray(stored)) {
+          folders = stored.filter(item => typeof item?.id === 'string' && typeof item?.name === 'string').slice(0, 12);
+        }
+      } catch { /* Local storage may be disabled. */ }
+      this.pinnedByUser.set(userId, folders);
+    }
+    return this.pinnedByUser.get(userId);
+  }
+
+  savePinned(userId: number, folders: Array<{id: string; name: string}>) {
+    if (!userId) return;
+    this.pinnedByUser.set(userId, folders);
+    try { localStorage.setItem('pocklo.pinned.' + userId, JSON.stringify(folders)); }
+    catch { /* Keep the shortcuts for this session. */ }
+  }
 
   private cache = new Map<string, { data: Workspace; time: number }>();
   private requests = new Map<string, Promise<Workspace>>();

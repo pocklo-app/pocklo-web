@@ -93,6 +93,13 @@ export class WorkspaceComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('createDialog', { static: true }) private createDialog: ElementRef<HTMLDialogElement>;
   @ViewChild('shareDialog', { static: true }) private shareDialog: ElementRef<HTMLDialogElement>;
   @ViewChild('deleteDialog', { static: true }) private deleteDialog: ElementRef<HTMLDialogElement>;
+  @ViewChild('revokeDialog', { static: true }) private revokeDialog: ElementRef<HTMLDialogElement>;
+  @ViewChild('moveDialog', { static: true }) private moveDialog: ElementRef<HTMLDialogElement>;
+  revokeTarget: Share | null = null;
+  revokeError = '';
+  moveSheet: { items: Entry[]; source: string; folder?: Workspace; loading: boolean; error: string } | null = null;
+  pickingItems = false;
+  viewMenuOpen = false;
   deleteProgress?: { total: number; completed: number; name: string };
   deleteError = '';
   get treeEditing() { return this.tree.editingStructure; }
@@ -152,10 +159,29 @@ export class WorkspaceComponent implements OnInit, AfterViewInit, OnDestroy {
   linkUrl = '';
   operationError = '';
   treeChanged() { this.tree.invalidate(); }
+  get pinnedFolders() { return this.shareToken ? [] : this.tree.pinned(this.user.user?.user_id); }
+  isPinned(id: string) { return this.pinnedFolders.some(folder => folder.id === id); }
+
+  togglePinned(folder: Pick<Entry, 'id' | 'name'>) {
+    if (this.shareToken || !this.user.user?.user_id) return;
+    const pinned = this.pinnedFolders;
+    if (pinned.some(item => item.id === folder.id)) {
+      this.tree.savePinned(this.user.user.user_id, pinned.filter(item => item.id !== folder.id));
+      this.notice = '已取消固定';
+    } else if (pinned.length < 12) {
+      this.tree.savePinned(this.user.user.user_id, [...pinned, {id: folder.id, name: folder.name}]);
+      this.notice = '已固定「' + folder.name + '」';
+    } else this.notice = '最多可固定 12 个文件夹';
+  }
+
+  openPinned(id: string) {
+    this.viewMenuOpen = false;
+    if (this.section !== 'files') this.showFiles();
+    this.go(id);
+  }
 
   get moveItems() { return this.tree.clipboard?.items ?? []; }
   get newUploads() { return this.tree.newUploads; }
-  get showMoveBar() { return !!this.tree.clipboard?.showBar; }
   marquee: { left: number; top: number; width: number; height: number } | null = null;
   private marqueeStart: { x: number; y: number; base: Entry[] } | null = null;
   private suppressBlankClick = false;
@@ -210,6 +236,9 @@ export class WorkspaceComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnInit() {
     this.treeSubscription = this.tree.changed.subscribe(removed => {
+      if (removed && this.pinnedFolders.some(folder => removed.has(folder.id))) {
+        this.tree.savePinned(this.user.user.user_id, this.pinnedFolders.filter(folder => !removed.has(folder.id)));
+      }
       this.columnRequest++;
       if (this.section === 'files') {
         clearTimeout(this.searchTimer);
@@ -296,6 +325,8 @@ export class WorkspaceComponent implements OnInit, AfterViewInit, OnDestroy {
     this.publicSong = false;
     this.query = '';
     this.menuOpen = false;
+    this.pickingItems = false;
+    this.viewMenuOpen = false;
     this.closeInspector();
     this.directoryPending = false;
     if (known) {
@@ -460,7 +491,7 @@ export class WorkspaceComponent implements OnInit, AfterViewInit, OnDestroy {
 
   @HostListener('document:keydown', ['$event'])
   focusSearch(event: KeyboardEvent) {
-    if (this.songEditor || !this.active || event.defaultPrevented || this.busy || this.infoItem || this.createdShare || this.createDialog.nativeElement.open || this.deleteDialog.nativeElement.open) return;
+    if (this.songEditor || !this.active || event.defaultPrevented || this.busy || this.infoItem || this.createdShare || this.revokeTarget || this.moveSheet || this.createDialog.nativeElement.open || this.deleteDialog.nativeElement.open) return;
     const editable = (event.target as HTMLElement)?.closest('input, textarea, select, [contenteditable]');
     if (this.modalItem) {
       if (editable) return;
@@ -475,6 +506,8 @@ export class WorkspaceComponent implements OnInit, AfterViewInit, OnDestroy {
     if (event.key === 'Escape') {
       if (this.context) this.dismissContext(true);
       else if (this.menuOpen) this.menuOpen = false;
+      else if (this.viewMenuOpen) this.viewMenuOpen = false;
+      else if (this.pickingItems) this.togglePickingItems();
       else if ((event.target as HTMLElement)?.id?.startsWith('drive-search')) this.closeSearch();
       else if (this.editor) this.cancelEdit();
       else if (this.moveItems.length) this.cancelMove();
@@ -503,7 +536,7 @@ export class WorkspaceComponent implements OnInit, AfterViewInit, OnDestroy {
     if (command && key === 'c' && !event.altKey && this.data.can_manage && this.selection.length &&
         !window.getSelection()?.toString()) {
       event.preventDefault();
-      this.beginMove(this.selected, false);
+      this.stageMove(this.selected);
       return;
     }
     if (command && event.altKey && (event.code === 'KeyV' || key === 'v') && this.canPaste) {
@@ -584,6 +617,23 @@ export class WorkspaceComponent implements OnInit, AfterViewInit, OnDestroy {
     return this.selectedIds.has(item.id) || this.selected?.id === item.id;
   }
 
+  togglePickingItems() {
+    this.pickingItems = !this.pickingItems;
+    this.closeInspector();
+    if (this.data && !this.pickingItems) this.syncView();
+  }
+
+  activateItem(item: Entry, event: MouseEvent, column?: FolderColumn) {
+    if (this.busy) return;
+    if (this.pickingItems) {
+      const items = this.isSelected(item) ? this.selection.filter(entry => entry.id !== item.id) : [...this.selection, item];
+      this.setSelection(items, items.at(-1), column?.entries || this.entries);
+    } else if ((event as PointerEvent).pointerType === 'touch') {
+      this.openItem(item, event);
+    } else if (column) this.pickColumn(item, column, event);
+    else this.select(item, event);
+  }
+
   private setSelection(items: Entry[], active?: Entry, group = items) {
     this.dismissContext();
     this.cancelEdit();
@@ -645,6 +695,7 @@ export class WorkspaceComponent implements OnInit, AfterViewInit, OnDestroy {
     const target = event.target as HTMLElement;
     if (!this.host.nativeElement.contains(target) || !target.closest('.finder-context')) this.dismissContext();
     if (!target.closest('.create-menu')) this.menuOpen = false;
+    if (!this.host.nativeElement.contains(target) || !target.closest('.compact-views')) this.viewMenuOpen = false;
   }
 
   menuKeys(event: KeyboardEvent) {
@@ -673,6 +724,10 @@ export class WorkspaceComponent implements OnInit, AfterViewInit, OnDestroy {
   enterItem(event: KeyboardEvent, item: Entry) {
     if (this.busy) return;
     event.preventDefault();
+    if (this.pickingItems) {
+      (event.currentTarget as HTMLElement).click();
+      return;
+    }
     if (this.data?.can_manage && !event.metaKey && !event.ctrlKey) {
       if (!this.isSelected(item)) this.select(item);
       if (this.selection.length === 1) this.edit('rename', item);
@@ -837,7 +892,7 @@ export class WorkspaceComponent implements OnInit, AfterViewInit, OnDestroy {
       else this.notice = '已复制分享链接';
     } catch {
       if (this.createdShare) this.shareError = '未能自动复制，请选中链接手动复制。';
-      else this.notice = url;
+      else this.openShare(share);
     }
   }
 
@@ -868,13 +923,30 @@ export class WorkspaceComponent implements OnInit, AfterViewInit, OnDestroy {
     this.shareError = this.shareFeedback = '';
   }
 
-  async revokeShare(share: Share) {
-    if (!window.confirm('撤销后，通过这条链接访问的访客将无法继续浏览。确定撤销？')) return;
+  confirmRevoke(share: Share) {
+    this.revokeTarget = share;
+    this.revokeError = '';
+    this.revokeDialog.nativeElement.showModal();
+  }
+
+  closeRevoke() {
+    if (this.busy) return;
+    this.revokeDialog.nativeElement.close();
+    this.revokeTarget = null;
+  }
+
+  async revokeShare() {
+    const share = this.revokeTarget;
+    if (!share) return;
+    this.revokeError = '';
     await this.perform(async () => {
       await this.api.del('/api/shares/' + share.token);
       this.shares = this.shares.filter(item => item.token !== share.token);
       this.notice = '分享链接已撤销';
-    });
+      this.revokeDialog.nativeElement.close();
+      this.revokeTarget = null;
+    }, true);
+    if (this.revokeTarget) this.revokeError = this.operationError;
   }
 
   edit(mode: 'folder' | 'link' | 'rename', item?: Entry) {
@@ -883,9 +955,9 @@ export class WorkspaceComponent implements OnInit, AfterViewInit, OnDestroy {
     this.draft = item?.name || '';
     this.linkUrl = '';
     this.operationError = '';
-    if (mode !== 'rename') this.createDialog.nativeElement.showModal();
+    if (!this.createDialog.nativeElement.open) this.createDialog.nativeElement.showModal();
     requestAnimationFrame(() => {
-      const input = this.findControl<HTMLInputElement>(mode === 'rename' ? 'file-draft' : 'new-resource-name');
+      const input = this.findControl<HTMLInputElement>('new-resource-name');
       input?.focus();
       if (mode === 'rename') input?.select();
     });
@@ -922,6 +994,9 @@ export class WorkspaceComponent implements OnInit, AfterViewInit, OnDestroy {
         await this.resources.create_link(this.data.resource.id, { link_name: value, link });
       } else {
         await this.api.put('/api/res/' + encodeURIComponent(item.id), { rname: value });
+        if (this.isPinned(item.id)) {
+          this.tree.savePinned(this.user.user.user_id, this.pinnedFolders.map(folder => folder.id === item.id ? {id: folder.id, name: value} : folder));
+        }
       }
       this.cancelEdit();
       if (mode !== 'rename') {
@@ -1014,12 +1089,69 @@ export class WorkspaceComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  beginMove(item: Entry, showBar = true) {
+  stageMove(item: Entry) {
     if (!item || !this.data?.can_manage) return;
     this.cancelEdit();
     const source = this.originFolder(item);
-    this.tree.clipboard = { items: this.isSelected(item) ? this.selection : [item], source, showBar };
+    this.tree.clipboard = { items: this.isSelected(item) ? this.selection : [item], source };
     if (!this.data.resource.folder && source) this.go(source);
+  }
+
+  openMove(item: Entry) {
+    if (this.busy || !item || !this.data?.can_manage) return;
+    this.dismissContext(true);
+    const source = this.originFolder(item);
+    this.moveSheet = {items: this.isSelected(item) ? this.selection : [item], source, loading: false, error: ''};
+    this.moveDialog.nativeElement.showModal();
+    const id = this.data.resource.folder ? this.data.resource.id : this.data.breadcrumbs.at(-2)?.id;
+    void this.browseMove(id || this.user.user?.rootRes);
+  }
+
+  closeMove() {
+    if (this.busy) return;
+    this.moveDialog.nativeElement.close();
+    this.moveSheet = null;
+  }
+
+  async browseMove(id: string) {
+    const sheet = this.moveSheet;
+    if (!sheet || !id || sheet.loading || this.busy) return;
+    sheet.loading = true;
+    sheet.error = '';
+    try {
+      const folder = await this.fetchFolder(id);
+      if (!folder.resource.folder || !folder.can_manage) throw new Error('此文件夹不可用。');
+      sheet.folder = folder;
+    } catch (error) {
+      sheet.error = this.message(error, '无法读取此文件夹。');
+    } finally {
+      sheet.loading = false;
+    }
+  }
+
+  get moveDestinations(): Entry[] {
+    const sheet = this.moveSheet;
+    return sheet?.folder?.entries.filter(item => item.folder && !sheet.items.some(source => source.id === item.id)) ?? [];
+  }
+
+  get canConfirmMove() {
+    const sheet = this.moveSheet;
+    const folder = sheet?.folder;
+    return !!folder && !sheet.loading && !sheet.error && !this.busy && !this.treeEditing
+      && folder.resource.id !== sheet.source
+      && !sheet.items.some(item => folder.breadcrumbs.some(part => part.id === item.id));
+  }
+
+  async confirmMove() {
+    const sheet = this.moveSheet;
+    if (!this.canConfirmMove) return;
+    const moved = await this.moveTo(sheet.items, sheet.folder.resource.id, true);
+    sheet.items = sheet.items.filter(item => !moved.includes(item.id));
+    if (!sheet.items.length) this.closeMove();
+    else {
+      sheet.error = this.operationError;
+      this.operationError = '';
+    }
   }
 
   private originFolder(item: Entry) {
@@ -1170,12 +1302,12 @@ export class WorkspaceComponent implements OnInit, AfterViewInit, OnDestroy {
     void this.moveTo(drag.items, target.id);
   }
 
-  private async moveTo(items: Entry[], destination: string) {
-    if (this.tree.editingStructure || this.busy) return;
+  private async moveTo(items: Entry[], destination: string, localError = false) {
+    const moved: string[] = [];
+    if (this.tree.editingStructure || this.busy) return moved;
     this.tree.editingStructure = true;
     try {
       await this.perform(async () => {
-        const moved: string[] = [];
         try {
           for (const item of items) {
             await this.api.put('/api/res/' + encodeURIComponent(item.id), { parent_str_id: destination });
@@ -1191,10 +1323,11 @@ export class WorkspaceComponent implements OnInit, AfterViewInit, OnDestroy {
           }
         }
         this.notice = '已移动 ' + moved.length + ' 项';
-      });
+      }, localError);
     } finally {
       this.tree.editingStructure = false;
     }
+    return moved;
   }
 
   upload(input: HTMLInputElement) {
@@ -1332,7 +1465,9 @@ export class WorkspaceComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly iconType = fileIconType;
 
   setView(view: FinderView) {
+    this.viewMenuOpen = false;
     if (this.view === view) return;
+    if (this.pickingItems) this.togglePickingItems();
     this.view = view;
     localStorage.setItem('disk.directory-view', view);
     if (this.data?.resource.folder) this.resetPreview();
@@ -1345,6 +1480,7 @@ export class WorkspaceComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   get visibleView(): FinderView {
+    if (this.pickingItems && (this.view === 'columns' || this.view === 'gallery')) return 'list';
     return this.view === 'columns' && this.query.trim() ? 'list' : this.view;
   }
 
@@ -1387,7 +1523,7 @@ export class WorkspaceComponent implements OnInit, AfterViewInit, OnDestroy {
       if (!this.selected && this.data.breadcrumbs.length > 1) this.selected = current;
       void this.loadColumns();
     }
-    if (this.view === 'gallery' && !this.selected && items.length) this.select(items[0]);
+    if (this.visibleView === 'gallery' && !this.selected && items.length) this.select(items[0]);
     else if (this.usesInlinePreview && this.selected && !this.selected.folder && !this.modalItem && !this.preview && !this.previewLoading) {
       void this.loadPreview(this.selected);
     }

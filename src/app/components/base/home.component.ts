@@ -7,7 +7,7 @@ import { UserService } from '../../services/user.service';
 
 @Component({
   templateUrl: './home.component.html',
-  styleUrls: ['../../../assets/css/pocklo-pages.less'],
+  styleUrls: ['../../../assets/css/pocklo-pages.less', './home.component.less'],
 })
 export class HomeComponent implements OnInit, AfterViewInit {
   @ViewChild('friendenButton') private friendenButton?: ElementRef<HTMLButtonElement>;
