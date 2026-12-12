@@ -1,0 +1,72 @@
+<ng-template #symbol let-id>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><svg:use [attr.href]="'assets/finder/icons.svg#' + id"></svg:use></svg>
+</ng-template>
+
+<dialog #frame open class="media-frame" [class.expanded-frame]="expanded" (cancel)="closeExpanded($event)">
+<section #player class="player" [class.video-player]="kind === 'video'" [class.expanded]="expanded"
+  [attr.aria-label]="name ? '播放 ' + name : '媒体播放器'" (keydown)="keyboard($event)">
+  <div *ngIf="kind === 'video'; else audioMedia" class="video-surface">
+    <video #media [attr.crossorigin]="cors ? 'anonymous' : null" [src]="url" [attr.poster]="poster || null"
+      playsinline webkit-playsinline preload="metadata" [attr.aria-label]="name"
+      (loadedmetadata)="onMetadata()" (durationchange)="readDuration()" (progress)="readBuffered()"
+      (timeupdate)="readTime()" (seeked)="readTime()" (volumechange)="readVolume()"
+      (play)="syncPlaying()" (playing)="waiting = false" (waiting)="waiting = true"
+      (pause)="syncPlaying()" (ended)="syncPlaying()" (error)="onError()"></video>
+    <button *ngIf="!error" type="button" class="surface-play" [class.quiet]="playing"
+      [attr.aria-label]="playing ? '暂停视频' : '播放视频'" [disabled]="refreshing" (click)="togglePlayback()">
+      <span><ng-container *ngTemplateOutlet="symbol; context: { $implicit: playing ? 'pause' : 'play' }"></ng-container></span>
+    </button>
+  </div>
+  <ng-template #audioMedia>
+    <audio #media [attr.crossorigin]="cors ? 'anonymous' : null" [src]="url" preload="metadata" hidden
+      (loadedmetadata)="onMetadata()" (durationchange)="readDuration()" (progress)="readBuffered()"
+      (timeupdate)="readTime()" (seeked)="readTime()" (volumechange)="readVolume()"
+      (play)="syncPlaying()" (playing)="waiting = false" (waiting)="waiting = true"
+      (pause)="syncPlaying()" (ended)="syncPlaying()" (error)="onError()"></audio>
+  </ng-template>
+
+  <div class="console">
+    <div class="timeline">
+      <span class="time" aria-hidden="true">{{label(shownTime)}}</span>
+      <input #position class="slider position" type="range" min="0" [max]="duration || 1" step="any"
+        [value]="shownTime" [disabled]="!duration || refreshing || !!error" aria-label="播放进度"
+        [attr.aria-valuetext]="label(shownTime) + ' / ' + label(duration)"
+        [style.--filled]="playedPercent + '%'" [style.--buffered]="bufferedPercent + '%'"
+        (input)="draftTime = position.valueAsNumber" (change)="seek(position.valueAsNumber)" (blur)="draftTime = null">
+      <span class="time" aria-hidden="true">{{duration ? label(duration) : '–:––'}}</span>
+    </div>
+    <div class="controls">
+      <button type="button" class="play" [disabled]="refreshing || !!error" [attr.aria-label]="playing ? '暂停' : '播放'"
+        [title]="playing ? '暂停' : '播放'" (click)="togglePlayback()">
+        <ng-container *ngTemplateOutlet="symbol; context: { $implicit: playing ? 'pause' : 'play' }"></ng-container>
+      </button>
+      <button type="button" class="skip" [disabled]="!duration || refreshing || !!error" aria-label="后退 10 秒" title="后退 10 秒" (click)="seek(time - 10)">
+        <ng-container *ngTemplateOutlet="symbol; context: { $implicit: 'replay' }"></ng-container>
+      </button>
+      <button type="button" class="skip" [disabled]="!duration || refreshing || !!error" aria-label="前进 10 秒" title="前进 10 秒" (click)="seek(time + 10)">
+        <ng-container *ngTemplateOutlet="symbol; context: { $implicit: 'advance' }"></ng-container>
+      </button>
+      <span *ngIf="waiting || refreshing" class="buffering" role="status" aria-label="正在加载媒体"></span>
+      <div class="volume-control">
+        <button type="button" [attr.aria-label]="muted || !volume ? '取消静音' : '静音'" [title]="muted || !volume ? '取消静音' : '静音'" (click)="toggleMute()">
+          <ng-container *ngTemplateOutlet="symbol; context: { $implicit: muted || !volume ? 'muted' : 'volume' }"></ng-container>
+        </button>
+        <input #volumeSlider class="slider volume" type="range" min="0" max="1" step="0.05" [value]="muted ? 0 : volume"
+          [style.--filled]="(muted ? 0 : volume * 100) + '%'" aria-label="音量" (input)="setVolume(volumeSlider.valueAsNumber)">
+      </div>
+      <div class="rate-control">
+        <button type="button" class="rate-trigger" [attr.aria-expanded]="showRates"
+          [attr.aria-label]="'播放速度 ' + rate + ' 倍'" title="播放速度" (click)="showRates = !showRates">{{rate}}×</button>
+      </div>
+      <button *ngIf="kind === 'video'" class="fullscreen-trigger" type="button" [attr.aria-label]="isFullscreen ? '退出全屏' : '全屏'"
+        [title]="isFullscreen ? '退出全屏' : '全屏'" (click)="toggleFullscreen()">
+        <ng-container *ngTemplateOutlet="symbol; context: { $implicit: isFullscreen ? 'fullscreen-exit' : 'fullscreen' }"></ng-container>
+      </button>
+    </div>
+    <div class="rates" *ngIf="showRates" role="group" aria-label="选择播放速度">
+      <button *ngFor="let speed of rates" type="button" [attr.aria-pressed]="rate === speed" (click)="setRate(speed)">{{speed}}×</button>
+    </div>
+    <div *ngIf="error" class="media-error" role="alert"><span>{{error}}</span><button type="button" (click)="retry()">重试</button></div>
+  </div>
+</section>
+</dialog>

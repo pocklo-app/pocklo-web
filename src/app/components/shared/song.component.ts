@@ -1,4 +1,5 @@
 import { AfterViewInit, Component, ElementRef, EventEmitter, Input, OnDestroy, OnInit, Output, ViewChild } from '@angular/core';
+import type { MediaSource } from './media-player.component';
 import { BaseService } from '../../services/base.service';
 import type { Entry, Workspace } from '../workspace/workspace.component';
 
@@ -33,27 +34,8 @@ export class SongPlayerComponent implements OnInit {
   expires = 0;
   loading = false;
   error = '';
-  playing = false;
-  currentTime = 0;
-  mediaDuration = 0;
   activeCue = -1;
-  async togglePlayback(audio: HTMLAudioElement) {
-    if (audio.paused) {
-      try { await audio.play(); } catch { this.error = '暂时无法播放，请重试。'; }
-    } else audio.pause();
-  }
-  seek(audio: HTMLAudioElement, value: string) {
-    const time = Number(value);
-    if (!Number.isFinite(time)) return;
-    if (Date.now() >= this.expires - 15000) {
-      this.position = time;
-      this.resume = !audio.paused;
-      audio.pause();
-      void this.load();
-    } else audio.currentTime = time;
-  }
   syncPosition(time: number) {
-    this.currentTime = time;
     const cues = this.song?.lyrics?.cues || [];
     let start = 0, end = cues.length;
     while (start < end) {
@@ -67,19 +49,15 @@ export class SongPlayerComponent implements OnInit {
     const line = track?.children.item(this.activeCue) as HTMLElement | null;
     if (track && line) track.scrollTop = line.offsetTop - (track.clientHeight - line.offsetHeight) / 2;
   }
-  timeLabel(value: number) {
-    const seconds = Math.max(0, Math.floor(value || 0));
-    return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
-  }
-  private position = 0;
-  private resume = false;
-  private retries = 0;
   constructor(private api: BaseService) {}
   ngOnInit() { void this.load(); }
-  retryPlayback() {
-    this.retries = 0;
-    void this.load();
-  }
+
+  refreshMedia = async (): Promise<MediaSource> => {
+    const media = await this.api.get('/api/song-shares/' + this.token + '/playback');
+    this.cover = media.cover?.url || '';
+    return { url: media.audio.url, expiresAt: Date.parse(media.expires_at) };
+  };
+
   async load() {
     if (this.loading) return;
     this.loading = true;
@@ -87,42 +65,14 @@ export class SongPlayerComponent implements OnInit {
     try {
       this.song = await this.api.get('/api/song-shares/' + this.token);
       if (!this.song.available) return;
-      const media = await this.api.get('/api/song-shares/' + this.token + '/playback');
-      this.expires = Date.parse(media.expires_at);
-      this.url = media.audio.url;
-      this.cover = media.cover?.url || '';
+      const media = await this.refreshMedia();
+      this.expires = media.expiresAt || 0;
+      this.url = media.url;
     } catch (error) {
       this.url = '';
       this.cover = '';
       this.error = error?.status === 404 ? '这首歌的分享链接已失效。' : '暂时无法读取歌曲，请重试。';
     } finally { this.loading = false; }
-  }
-  recover(audio: HTMLAudioElement) {
-    if (this.loading || this.retries >= 1) {
-      this.error = '播放失败，请重新获取播放地址。';
-      return;
-    }
-    this.position = audio.currentTime;
-    this.resume = !audio.paused;
-    this.retries++;
-    void this.load();
-  }
-  refreshIfExpired(audio: HTMLAudioElement) {
-    if (Date.now() >= this.expires - 15000) {
-      this.position = audio.currentTime;
-      this.resume = true;
-      audio.pause();
-      void this.load();
-    }
-  }
-  restore(audio: HTMLAudioElement) {
-    this.mediaDuration = Number.isFinite(audio.duration) ? audio.duration : 0;
-    if (this.position) audio.currentTime = this.position;
-    this.position = 0;
-    if (this.resume) {
-      this.resume = false;
-      void audio.play().catch(() => {});
-    }
   }
 }
 

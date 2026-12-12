@@ -182,7 +182,7 @@
                   <span [ngClass]="child.icon"></span>
                   <span class="mono">audio</span>
                 </div>
-                <audio controls preload="none" [src]="resource_preview_href(child)"></audio>
+                <app-media-player [src]="resource_preview_href(child)" [name]="child.rname"></app-media-player>
               </div>
               <div class="card-icon-shell" *ngIf="card_preview_mode(child) === 'icon'">
                 <span [ngClass]="child.icon"></span>
@@ -248,7 +248,7 @@
                   <span [ngClass]="focus.icon"></span>
                   <span class="mono">audio preview</span>
                 </div>
-                <audio controls preload="none" [src]="resource_preview_href(focus)"></audio>
+                <app-media-player [src]="resource_preview_href(focus)" [name]="focus.rname"></app-media-player>
               </div>
               <div class="gallery-icon-shell" *ngIf="gallery_stage_preview_mode(focus) === 'icon'">
                 <span [ngClass]="focus.icon"></span>
@@ -430,7 +430,8 @@
               <a [href]="download_href" target="_blank" rel="noopener noreferrer"><div class="round-btn">{{download_action_text}}</div></a>
             </div>
           </div>
-          <video id="video-js"></video>
+          <app-media-player *ngIf="resource?.is_video" kind="video" [src]="resource_preview_href(resource)"
+            [name]="resource.rname"></app-media-player>
         </div>
         <section class="main-readme desktop-readme">
           <div class="main-readme-head">

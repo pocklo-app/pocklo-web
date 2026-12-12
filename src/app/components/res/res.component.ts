@@ -15,7 +15,6 @@ import { DomSanitizer, Meta, SafeResourceUrl } from "@angular/platform-browser";
 import { OperationResItem } from "../../models/res/operation-res-item";
 import { ResourceTreeService } from "../../services/resource-tree.service";
 import {WechatShareService} from "../../services/wechat-share.service";
-import {VideoService} from "../../services/video.service";
 
 interface DragUploadItem {
   file: File;
@@ -106,7 +105,6 @@ export class ResComponent implements OnInit, AfterViewInit {
     public resTreeService: ResourceTreeService,
     private activateRoute: ActivatedRoute,
     private wechatShare: WechatShareService,
-    private video: VideoService,
     private router: Router,
     private meta: Meta,
     private sanitizer: DomSanitizer,
@@ -152,15 +150,6 @@ export class ResComponent implements OnInit, AfterViewInit {
       }
     };
 
-    if (video.jsLC.loaded) {
-      this.initVideo();
-    } else {
-      video.jsLC.calling(this.initVideo.bind(this));
-    }
-  }
-
-  initVideo() {
-    // this.player = this.video.getPlayer('video-js');
   }
 
   private load_folder_view_mode(): FolderViewMode {

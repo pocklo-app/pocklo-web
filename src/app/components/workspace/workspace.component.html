@@ -586,10 +586,13 @@
 <ng-template #previewContent let-item>
   <p class="quiet" *ngIf="previewLoading">正在读取预览…</p>
   <p class="quiet" *ngIf="previewError" role="alert">{{previewError}}</p>
-  <div *ngIf="preview as file" class="preview" [class.preview-link]="file.kind === 'link'" [class.preview-reader]="file.kind === 'markdown'" [class.preview-pdf]="file.kind === 'pdf'" [ngSwitch]="file.kind">
+  <div *ngIf="preview as file" class="preview" [class.preview-link]="file.kind === 'link'" [class.preview-reader]="file.kind === 'markdown'" [class.preview-pdf]="file.kind === 'pdf'"
+    [class.preview-media]="file.kind === 'audio' || file.kind === 'video'" [ngSwitch]="file.kind">
     <img *ngSwitchCase="'image'" [src]="file.url" [alt]="item.name" (error)="previewError = '无法加载图片，可尝试下载。'" referrerpolicy="no-referrer">
-    <video *ngSwitchCase="'video'" [src]="file.url" [poster]="item.thumbnail || ''" controls playsinline preload="metadata" (error)="previewError = '当前浏览器无法播放此视频，可下载原文件。'"></video>
-    <audio *ngSwitchCase="'audio'" [src]="file.url" controls preload="metadata"></audio>
+    <app-media-player *ngSwitchCase="'video'" kind="video" [src]="file.url" [name]="item.name"
+      [poster]="item.thumbnail || ''" [refreshSource]="file.refreshMedia"></app-media-player>
+    <app-media-player *ngSwitchCase="'audio'" kind="audio" [src]="file.url" [name]="item.name"
+      [refreshSource]="file.refreshMedia"></app-media-player>
     <app-pdf-preview *ngSwitchCase="'pdf'" [url]="pdfUrl(item)" [name]="item.name"></app-pdf-preview>
     <markdown *ngSwitchCase="'markdown'" class="selectable-preview" [data]="file.text" [safePreview]="true"></markdown>
     <pre *ngSwitchCase="'text'" class="selectable-preview">{{file.text}}</pre>

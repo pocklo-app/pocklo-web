@@ -9,6 +9,7 @@ import type { FinderWindowLocation } from './workspace-desktop.component';
 import { FINDER_DRAG_TYPE, FinderTree } from './finder-tree';
 import { renderShareQr } from './share-qr';
 import { FILE_TYPES, fileIconType } from '../shared/file-types';
+import type { MediaSource } from '../shared/media-player.component';
 import { UserService } from '../../services/user.service';
 
 export interface Entry {
@@ -55,6 +56,7 @@ interface Preview {
   text?: string;
   truncated?: boolean;
   hostname?: string;
+  refreshMedia?: () => Promise<MediaSource>;
 }
 
 interface UploadProgress {
@@ -852,12 +854,19 @@ export class WorkspaceComponent implements OnInit, AfterViewInit, OnDestroy {
     this.previewError = '';
     this.previewLoading = true;
     try {
-      const preview: Preview = await this.api.get('/api/res/' + encodeURIComponent(item.id) + '/content', this.credentials());
+      const path = '/api/res/' + encodeURIComponent(item.id) + '/content';
+      const credentials = this.credentials();
+      const preview: Preview = await this.api.get(path, credentials);
       if (request !== this.previewNumber) return;
       if (preview.kind === 'link') {
         const url = new URL(preview.url);
         if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('此链接的地址无法打开。');
         preview.hostname = url.host;
+      } else if (preview.kind === 'audio' || preview.kind === 'video') {
+        preview.refreshMedia = async () => {
+          const fresh: Preview = await this.api.get(path, credentials);
+          return { url: fresh.url };
+        };
       }
       this.preview = preview;
     } catch (error) {

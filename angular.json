@@ -37,8 +37,7 @@
               "src/styles.less",
               "node_modules/prismjs/themes/prism-okaidia.css",
               "src/assets/css/showdown-v2.less",
-              "node_modules/github-markdown-css/github-markdown-dark.css",
-              "src/assets/css/video-js.css"
+              "node_modules/github-markdown-css/github-markdown-dark.css"
             ],
             "allowedCommonJsDependencies": [
               "prismjs"
@@ -114,8 +113,7 @@
               "src/styles.less",
               "node_modules/prismjs/themes/prism-okaidia.css",
               "src/assets/css/showdown-v2.less",
-              "node_modules/github-markdown-css/github-markdown-dark.css",
-              "src/assets/css/video-js.css"
+              "node_modules/github-markdown-css/github-markdown-dark.css"
             ],
             "scripts": []
           }
